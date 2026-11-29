@@ -1,0 +1,97 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Night Ayat Uploader</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#07070d;--card:#11111b;--line:#262636;--txt:#e9e9ef;--mut:#9a9ab0;--acc:#f3e3b5;--red:#fe2c55}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:18px 28px;border-bottom:1px solid var(--line)}
+header h1{font:500 20px Georgia,serif;margin:0;letter-spacing:.5px}header .moon{font-size:24px}
+main{max-width:1100px;margin:28px auto;padding:0 20px;display:grid;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.btn{border:0;border-radius:8px;padding:11px 18px;font-weight:600;cursor:pointer;font-size:15px}
+.tt{background:var(--red);color:#fff}.ghost{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.acct{display:flex;align-items:center;gap:14px}.acct img{width:52px;height:52px;border-radius:50%}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:22px}
+video{width:100%;border-radius:10px;background:#000;aspect-ratio:9/16}
+select,textarea{width:100%;background:#0b0b13;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+textarea{height:150px;resize:vertical}label{display:block;color:var(--mut);font-size:13px;margin:14px 0 6px}
+.row{display:flex;gap:18px;flex-wrap:wrap}.chk{display:flex;align-items:center;gap:6px;color:var(--txt)}
+.note{color:var(--mut);font-size:13px}.status{margin-top:14px;color:var(--acc);font-weight:600}
+.list{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.item{min-width:170px;padding:10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13px}
+.item.sel{border-color:var(--acc)}.item .t{color:var(--txt)}.item .m{color:var(--mut)}
+</style></head><body>
+<header><span class="moon">🌙</span><h1>Night Ayat Uploader</h1><span class="note" style="margin-left:auto">aserkhalid.github.io · uploads to my own TikTok account</span></header>
+<main>
+<section class="card" id="login" hidden>
+  <h2 style="margin-top:0">Connect your TikTok account</h2>
+  <p class="note">Night Ayat uses TikTok Login Kit to post the Quran recitation videos it creates to your own account.</p>
+  <a id="loginLink" href="/login"><button class="btn tt">Continue with TikTok</button></a>
+</section>
+<section class="card" id="account" hidden>
+  <div class="acct"><img id="avatar" alt=""><div><div id="name" style="font-weight:600;font-size:17px"></div>
+  <div class="note">Connected with TikTok · user.info.basic</div></div>
+  <button class="btn ghost" style="margin-left:auto" onclick="disconnect()">Disconnect</button></div>
+</section>
+<section class="card" id="composer" hidden>
+  <h2 style="margin-top:0">Post a video</h2>
+  <div class="list" id="list"></div>
+  <div class="grid" style="margin-top:16px">
+    <video id="player" controls></video>
+    <div>
+      <div class="note">Posting to: <b id="poster"></b></div>
+      <label>Caption</label><textarea id="caption" maxlength="2200"></textarea>
+      <label>Who can view this video</label>
+      <select id="privacy"><option value="" selected disabled>Select privacy</option></select>
+      <label>Allow users to</label>
+      <div class="row"><span class="chk"><input type="checkbox" id="comment">Comment</span>
+      <span class="chk"><input type="checkbox" id="duet">Duet</span>
+      <span class="chk"><input type="checkbox" id="stitch">Stitch</span></div>
+      <p class="note" id="limits"></p>
+      <p class="note">By posting, you agree to TikTok's <a style="color:var(--acc)" target="_blank" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en">Music Usage Confirmation</a>.</p>
+      <div class="row">
+        <button class="btn tt" id="postBtn" onclick="post('direct')" disabled>Post to TikTok</button>
+        <button class="btn ghost" id="draftBtn" onclick="post('draft')">Send to TikTok drafts</button>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+let vids=[], cur=null, creator=null;
+const $=id=>document.getElementById(id);
+const API = location.hostname==='localhost' || location.hostname==='127.0.0.1' ? '' : 'http://localhost:8765';
+document.getElementById('loginLink').href = API + '/login?from=' + encodeURIComponent(location.origin + location.pathname);
+const LABEL={PUBLIC_TO_EVERYONE:"Everyone",MUTUAL_FOLLOW_FRIENDS:"Friends",FOLLOWER_OF_CREATOR:"Followers",SELF_ONLY:"Only me"};
+async function init(){
+  let me;
+  try{ me=await (await fetch(API+'/api/me')).json(); }
+  catch(e){ document.querySelector('main').innerHTML='<section class="card"><h2>Start the Night Ayat helper</h2><p class="note">Run <code>python dashboard.py</code> on your computer, then reload this page.</p></section>'; return }
+  if(!me.connected){$('login').hidden=false;return}
+  $('login').hidden=true;$('account').hidden=false;$('composer').hidden=false;
+  $('avatar').src=me.user.avatar_url;$('name').textContent=me.user.display_name;
+  creator=me.creator;$('poster').textContent=creator.creator_nickname+' (@'+creator.creator_username+')';
+  for(const p of creator.privacy_level_options){const o=document.createElement('option');o.value=p;o.textContent=LABEL[p]||p;$('privacy').appendChild(o)}
+  for(const [k,f] of [['comment','comment_disabled'],['duet','duet_disabled'],['stitch','stitch_disabled']]){if(creator[f]){$(k).disabled=true}}
+  $('limits').textContent='Max video length for this account: '+Math.round(creator.max_video_post_duration_sec/60)+' min';
+  $('privacy').onchange=()=>$('postBtn').disabled=!$('privacy').value;
+  vids=await (await fetch(API+'/api/videos')).json();
+  $('list').innerHTML='';
+  vids.forEach((v,i)=>{const d=document.createElement('div');d.className='item';d.innerHTML='<div class="t">'+v.title+'</div><div class="m">'+(v.reciter||'')+' · '+(v.seconds||'?')+'s'+(v.uploaded?' · posted':'')+'</div>';d.onclick=()=>pick(i,d);$('list').appendChild(d);if(i==0)pick(0,d)});
+}
+function pick(i,el){cur=vids[i];document.querySelectorAll('.item').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');
+  $('player').src=API+'/'+cur.id;$('caption').value=cur.caption;$('status').textContent=''}
+async function post(mode){
+  if(mode==='direct'&&!$('privacy').value){alert('Choose who can view this video');return}
+  $('postBtn').disabled=$('draftBtn').disabled=true;
+  const r=await (await fetch(API+'/api/post',{method:'POST',body:JSON.stringify({video:cur.id,caption:$('caption').value,mode,
+    privacy:$('privacy').value,comment:$('comment').checked,duet:$('duet').checked,stitch:$('stitch').checked})})).json();
+  const t=setInterval(async()=>{const j=await (await fetch(API+'/api/job?id='+r.job)).json();$('status').textContent=j.status;
+    if(j.done){clearInterval(t);$('postBtn').disabled=!$('privacy').value;$('draftBtn').disabled=false;
+      if(/PUBLISH_COMPLETE/.test(j.status))$('status').textContent='✅ Posted to TikTok. It may take a few minutes to appear on your profile.';
+      if(/SEND_TO_USER_INBOX/.test(j.status))$('status').textContent='✅ Sent to your TikTok inbox. Open TikTok to edit and post.'}},1500);
+}
+async function disconnect(){await fetch(API+'/api/disconnect',{method:'POST'});location.reload()}
+init();
+</script></body></html>
